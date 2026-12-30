@@ -3,83 +3,164 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gemini Image Generator</title>
-    <link rel="stylesheet" href="style.css">
+    <title>AI Image Generator</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="container">
-      
-
-      <!-- Image Display Area -->
-      <h3 style="color: white">Image will generate here</h3>
-      <div class="image-container">
-        <p id="loadingText" style="color: white; display: none">
-          ⏳ Loading...
+    <main class="app">
+      <header class="header">
+        <h1>AI Image Generator</h1>
+        <p class="subtitle">
+          Turn any text prompt into a sharp, high-resolution image
         </p>
-        <img id="generatedImage" src="" />
-      </div>
+      </header>
 
-      <!-- Input & Buttons -->
-      <div class="controls">
-        <input
-          id="promptInput"
-          type="text"
-          placeholder="Enter your prompt..."
-        />
-        <button onclick="generateImage()">Generate</button>
-        <button id="downloadBtn" onclick="downloadImage()" disabled>
-          Download
-        </button>
-      </div>
-    </div>
+      <p id="statusMessage" class="status" role="alert" style="display: none"></p>
+
+      <section class="image-card" aria-label="Generated image preview">
+        <div id="placeholder" class="placeholder">
+          <div class="placeholder-icon" aria-hidden="true">✦</div>
+          <p>Your generated image will appear here</p>
+        </div>
+
+        <div id="loadingState" class="loading-state" style="display: none">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Generating your image...</p>
+        </div>
+
+        <img id="generatedImage" alt="Generated image" style="display: none" />
+      </section>
+
+      <section class="controls-wrap">
+        <div class="controls">
+          <input
+            id="promptInput"
+            type="text"
+            placeholder="Describe the image you want to create..."
+            autocomplete="off"
+          />
+          <div class="button-group">
+            <button id="generateBtn" type="button" onclick="generateImage()">
+              Generate
+            </button>
+            <button
+              id="downloadBtn"
+              type="button"
+              onclick="downloadImage()"
+              disabled
+            >
+              Download
+            </button>
+          </div>
+        </div>
+
+        <div class="suggestions" aria-label="Example prompts">
+          <button type="button" class="chip" onclick="usePrompt(this)">
+            Cyberpunk city at sunset
+          </button>
+          <button type="button" class="chip" onclick="usePrompt(this)">
+            Cute red panda astronaut
+          </button>
+          <button type="button" class="chip" onclick="usePrompt(this)">
+            Peaceful mountain lake at dawn
+          </button>
+        </div>
+      </section>
+    </main>
 
     <script>
+      const API_BASE =
+        window.location.protocol === "file:" ? "http://localhost:5000" : "";
+      let currentMimeType = "image/jpeg";
+
+      const promptInput = document.getElementById("promptInput");
+      const generateBtn = document.getElementById("generateBtn");
+      const downloadBtn = document.getElementById("downloadBtn");
+      const placeholder = document.getElementById("placeholder");
+      const loadingState = document.getElementById("loadingState");
+      const imgElement = document.getElementById("generatedImage");
+      const statusMessage = document.getElementById("statusMessage");
+
+      promptInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !generateBtn.disabled) {
+          generateImage();
+        }
+      });
+
+      function usePrompt(button) {
+        promptInput.value = button.textContent.trim();
+        promptInput.focus();
+      }
+
+      function showStatus(message, isError = false) {
+        if (!message) {
+          statusMessage.style.display = "none";
+          statusMessage.textContent = "";
+          statusMessage.classList.remove("error");
+          return;
+        }
+        statusMessage.textContent = message;
+        statusMessage.classList.toggle("error", isError);
+        statusMessage.style.display = "block";
+      }
+
       async function generateImage() {
-        const prompt = document.getElementById("promptInput").value;
+        const prompt = promptInput.value.trim();
         if (!prompt) {
-          alert("Please enter a prompt!");
+          showStatus("Please enter a prompt.", true);
+          promptInput.focus();
           return;
         }
 
-        const loadingText = document.getElementById("loadingText");
-        const imgElement = document.getElementById("generatedImage");
-        const downloadBtn = document.getElementById("downloadBtn");
-
-        // Reset previous image and show loading
-        imgElement.src = "";
-        loadingText.style.display = "block";
+        imgElement.style.display = "none";
+        imgElement.removeAttribute("src");
+        placeholder.style.display = "none";
+        loadingState.style.display = "flex";
+        generateBtn.disabled = true;
+        generateBtn.textContent = "Generating...";
         downloadBtn.disabled = true;
+        showStatus("");
 
         try {
-          const response = await fetch(
-            "https://new-backend-1-kbkk.onrender.com/generate",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ prompt }),
-            }
-          );
+          const response = await fetch(`${API_BASE}/generate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt }),
+          });
 
-          const data = await response.json();
-          if (data.imageUrl) {
-            imgElement.src = `data:image/png;base64,${data.imageUrl}`;
-            downloadBtn.disabled = false;
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok || !data.imageUrl) {
+            throw new Error(data.error || `Request failed (${response.status}).`);
+          }
+
+          currentMimeType = data.mimeType || "image/jpeg";
+          imgElement.src = `data:${currentMimeType};base64,${data.imageUrl}`;
+          imgElement.style.display = "block";
+          downloadBtn.disabled = false;
+
+          if (data.text) {
+            showStatus(data.text, false);
           }
         } catch (error) {
           console.error("Error:", error);
-          alert("Failed to generate image.");
+          placeholder.style.display = "flex";
+          showStatus(error.message || "Failed to generate image.", true);
         } finally {
-          loadingText.style.display = "none";
+          loadingState.style.display = "none";
+          generateBtn.disabled = false;
+          generateBtn.textContent = "Generate";
         }
       }
 
       function downloadImage() {
-        const imgElement = document.getElementById("generatedImage");
         if (!imgElement.src) return;
 
+        const rawExt = currentMimeType.split("/")[1] || "jpg";
+        const ext = rawExt === "jpeg" ? "jpg" : rawExt;
         const a = document.createElement("a");
         a.href = imgElement.src;
-        a.download = "generated-image.png";
+        a.download = `generated-image.${ext}`;
         a.click();
       }
     </script>
