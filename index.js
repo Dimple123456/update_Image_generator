@@ -141,9 +141,13 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Serve frontend at root
+// Serve frontend at root and stylesheet explicitly (ensures Vercel bundles both)
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/style.css", (req, res) => {
+  res.sendFile(path.join(__dirname, "style.css"));
 });
 
 // Image Generate API
